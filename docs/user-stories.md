@@ -45,7 +45,7 @@
 
 **验收标准**
 - 收录完成后可通过正文接口读到内容，检索可命中新分块。
-- 失败场景下数据库与文件系统均无残留半成品。
+- 失败场景下数据库不留下部分入库数据；补偿清理成功时文件系统不残留半成品，但清理本身失败时只记录路径、阶段与原因，不保证文件一定被删除（当前没有持久化重试机制）。
 - **图片、视频与未知文件的占位文本会进入 Embedding 并被持久化**（见下述"占位文本行为说明"），与旧版文档"明确不参与语义检索"的表述不同，本版按实际代码如实描述。
 
 **占位文本行为说明（以当前代码为准，非设计意图）**
@@ -367,7 +367,7 @@
 - **本人私有文件夹的打开限制**：当前允许用户收藏自己的私有文件夹（收藏条件 `owner_id==user_id or is_public`），且收藏列表对自有文件夹不过滤 `is_public`，因此它会出现在收藏列表中。但 `FavoriteView` 点击文件夹时调用的是 `getSquareFolderDocs`（`GET /square/folders/{folder_id}/docs`），该接口只读取 `is_public==True` 的文件夹及其内部公开且未删除的文档，因此本人私有文件夹虽然可以出现在收藏列表中，点击后仍可能返回空列表。当前实现尚未根据文件夹所有权切换到本人文件夹详情接口，应如实记录为现有功能限制，不要描述成已经支持从收藏列表查看本人私有文件夹的全部内容。
 - **收藏列表的隐藏策略**：状态变化不删除收藏关系——文档软删除后关系保留、列表隐藏，恢复（`restore_document` 仅复位 `is_deleted=False`）后只要当前用户仍满足可见性条件即可重新显示；文档转为私有（`toggle_doc_visibility` 翻转 `is_public`）、文件夹转为私有（`toggle_folder_public` 翻转 `is_public`）后关系同样保留，但对无权访问的当前用户隐藏，重新公开后可再次显示。物理删除则不同：彻底删除文档（`permanent_delete_document`）会在同一事务清理对应的 `favorite_documents` 关系，删除文件夹（`delete_folder`）会清理对应的 `favorite_folders` 关系，因此不会留下需要通过列表过滤隐藏的收藏关系。
 - **收藏只建立关系**：不复制资源、不改变所有权或 `is_public`（测试验证收藏文件夹后 owner 与公开状态不变）。
-- **删除资源时的关系清理**：彻底删除文档（`permanent_delete_document`，故事二 A）在同一事务删除其 `favorite_documents` 关系；删除文件夹（`delete_folder`，故事二 B）删除其 `favorite_folders` 关系；软删除文档/文件夹只改状态位，关系保留但列表隐藏。
+- **删除资源时的关系清理**：彻底删除文档（`permanent_delete_document`，故事二 A）在同一事务删除其 `favorite_documents` 关系；文档软删除（`delete_document`）只修改 `is_deleted` / `deleted_at` 状态位，`favorite_documents` 关系保留，但列表按可见性过滤隐藏。文件夹没有软删除流程：删除文件夹（`delete_folder`，故事二 B）会物理删除 `folders` 记录，并清理 `document_folders` 与 `favorite_folders` 中的对应关系，**不删除文件夹内的文档**（文档变为未分类）。
 
 **关键规则核对（与审查清单逐条对照）**
 1. "文档所有者或公开且未删除的文档可以收藏" —— **一致**：`is_document_visible_to_user` 即 `未删除 且 [本人 或 已公开]`。
