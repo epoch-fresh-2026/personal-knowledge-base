@@ -16,6 +16,8 @@ import httpx
 from shared.config import (
     EMBEDDING_API_KEY,
     EMBEDDING_BASE_URL,
+    EMBEDDING_BATCH_CONCURRENCY,
+    EMBEDDING_BATCH_MIN_INTERVAL,
     EMBEDDING_MAX_ATTEMPTS,
     EMBEDDING_MODEL,
     EMBEDDING_RETRY_BACKOFF,
@@ -193,8 +195,21 @@ async def get_embedding(text: str) -> list[float]:
     raise EmbeddingError("Embedding API 请求失败", attempts=max_attempts)
 
 
-async def batch_get_embeddings(texts: list[str]) -> list[list[float]]:
-    """批量文本向量化辅助：复用唯一 get_embedding，保持输入顺序，任一失败即终止。"""
+async def batch_get_embeddings(
+    texts: list[str],
+    *,
+    concurrency: int | None = None,
+    min_interval: float | None = None,
+) -> list[list[float]]:
+    """批量文本向量化：复用唯一 get_embedding，严格保持输入顺序，任一失败即终止。
+
+    受控并发与限流（Phase 7）：
+    - 默认 EMBEDDING_BATCH_CONCURRENCY=1、EMBEDDING_BATCH_MIN_INTERVAL=0.0，
+      走顺序快路径，与既有 DashScope 请求体及单条 mock 契约完全一致；
+    - 显式调高并发后按窗口调度，每窗口最多 concurrency 个请求，窗口启动间隔至少
+      min_interval 秒；任一窗口失败立即取消同窗口其余任务并停止提交后续窗口；
+    - 不引入半批成功状态，调用方要么得到全部向量，要么收到首个 EmbeddingError。
+    """
     if not isinstance(texts, (list, tuple)):
         raise EmbeddingError("批量向量化输入必须为文本列表")
     if not texts:
@@ -203,7 +218,46 @@ async def batch_get_embeddings(texts: list[str]) -> list[list[float]]:
         if not isinstance(text, str) or not text.strip():
             raise ValueError("待向量化的文本不能为空")
 
-    vectors = []
-    for text in texts:
-        vectors.append(await get_embedding(text))
+    limit = max(
+        1,
+        int(
+            EMBEDDING_BATCH_CONCURRENCY
+            if concurrency is None else concurrency
+        ),
+    )
+    interval = max(
+        0.0,
+        float(
+            EMBEDDING_BATCH_MIN_INTERVAL
+            if min_interval is None else min_interval
+        ),
+    )
+
+    vectors: list[list[float]] = []
+    if limit == 1 and interval <= 0:
+        for text in texts:
+            vectors.append(await get_embedding(text))
+        return vectors
+
+    loop = asyncio.get_running_loop()
+    last_window_start: float | None = None
+    for start in range(0, len(texts), limit):
+        if interval > 0 and last_window_start is not None:
+            wait = interval - (loop.time() - last_window_start)
+            if wait > 0:
+                await asyncio.sleep(wait)
+        last_window_start = loop.time()
+
+        window = list(texts[start:start + limit])
+        tasks = [asyncio.create_task(get_embedding(text)) for text in window]
+        try:
+            window_vectors = await asyncio.gather(*tasks)
+        except BaseException:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
+        vectors.extend(window_vectors)
+
     return vectors

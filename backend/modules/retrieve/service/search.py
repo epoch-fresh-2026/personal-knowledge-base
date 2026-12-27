@@ -25,9 +25,10 @@ from modules.retrieve.contracts import (
     SearchResponse,
 )
 from modules.retrieve.repository import chunk_repo
+from modules.retrieve.repository.vector_store import get_vector_store
 from modules.retrieve.service.similarity import (
     cosine_similarity,  # noqa: F401 保留 Phase 2 兼容符号
-    similarity_score,
+    similarity_score,  # noqa: F401 保留 Phase 2 兼容符号
 )
 from shared.document_visibility import require_user_id, visible_document_condition
 from shared.embedding import get_embedding
@@ -36,6 +37,9 @@ from shared.embedding import get_embedding
 # 可通过模块常量、search() 的 keyword-only 参数或 monkeypatch 调整。
 SEMANTIC_WEIGHT = 0.7
 KEYWORD_WEIGHT = 0.3
+
+# Phase 7 向量存储替换点：默认 SQLite JSON 扫描，测试/组合根可覆盖此符号。
+vector_store = get_vector_store()
 
 
 def _resolve_weights(
@@ -115,8 +119,9 @@ async def _semantic_recall(
     query: str,
     doc_condition,
     top_k: int,
+    user_id: str | None = None,
 ) -> list[RecallHit]:
-    """语义相似度召回路：复用 shared.embedding.get_embedding 与纯函数相似度。"""
+    """语义召回：唯一向量化入口 + 可替换 VectorStore；异常降级到关键词路。"""
     try:
         query_vector = await get_embedding(query)
     except Exception as e:
@@ -124,34 +129,17 @@ async def _semantic_recall(
         return []
 
     try:
-        chunks = (
-            db.query(Chunk)
-            .filter(
-                Chunk.embedding.isnot(None),
-                Chunk.document.has(doc_condition),
-            )
-            .all()
+        # 只保留语义相似度最高的 top_k * 3 个候选结果
+        return await vector_store.search_similar(
+            db,
+            query_vector,
+            user_id=user_id,
+            top_k=top_k * 3,
+            doc_condition=doc_condition,
         )
     except Exception as e:
         print(f"语义检索查询失败，降级到关键词检索：{e}")
         return []
-
-    hits = []
-    for chunk in chunks:
-        score = similarity_score(query_vector, chunk.embedding)
-        if score is None:
-            continue
-        hits.append(
-            RecallHit(
-                candidate=CandidateChunk.from_chunk(chunk),
-                channel="semantic",
-                score=score,
-            )
-        )
-
-    # 只保留语义相似度最高的 top_k * 3 个候选结果
-    hits.sort(key=lambda hit: hit.score, reverse=True)
-    return hits[:top_k * 3]
 
 
 def _merge_candidates(
@@ -267,7 +255,9 @@ async def search_typed(
     doc_condition = visible_document_condition(user_id)
 
     keyword_hits = _keyword_recall(db, keywords, user_id, top_k)
-    semantic_hits = await _semantic_recall(db, query, doc_condition, top_k)
+    semantic_hits = await _semantic_recall(
+        db, query, doc_condition, top_k, user_id=user_id
+    )
     candidates = _merge_candidates(
         keyword_hits, semantic_hits, db, doc_condition
     )
