@@ -1,6 +1,26 @@
 import axios from 'axios';
 
-export const API_BASE_URL = 'http://localhost:8000/api/v1';
+/** 后端 API 基址：VITE_API_BASE_URL 优先，未配置时走同源 /api/v1（Vite 代理或反代）。 */
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/+$/, '') || '/api/v1'
+);
+
+/** 静态资源基址：VITE_STATIC_BASE_URL 优先；否则按 API 基址推导 origin，同源部署为空串。 */
+export const STATIC_BASE_URL = (() => {
+  const configured = import.meta.env.VITE_STATIC_BASE_URL?.trim();
+  if (configured) return configured.replace(/\/+$/, '');
+  if (/^https?:\/\//i.test(API_BASE_URL)) {
+    return new URL(API_BASE_URL).origin;
+  }
+  return '';
+})();
+
+/** 解析后端 /uploads/... 媒体地址；绝对 URL / data / blob 保持原样。 */
+export const resolveMediaUrl = (sourceUrl?: string | null): string => {
+  if (!sourceUrl) return '';
+  if (/^(?:https?:\/\/|data:|blob:)/i.test(sourceUrl)) return sourceUrl;
+  return `${STATIC_BASE_URL}${sourceUrl.startsWith('/') ? sourceUrl : `/${sourceUrl}`}`;
+};
 
 const api = axios.create({ baseURL: API_BASE_URL });
 
