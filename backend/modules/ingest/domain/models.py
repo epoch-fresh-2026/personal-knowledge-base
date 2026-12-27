@@ -3,6 +3,7 @@ from datetime import datetime
 from sqlalchemy import Column, String, Integer, Text, DateTime, ForeignKey, Boolean
 from sqlalchemy.orm import relationship
 from shared.db import Base
+from shared.model_registry import register_model
 
 # Issue #53：Mistake / MistakeReviewRecord 的唯一正式定义已迁移至
 # modules.mistake.domain.models。此处仅做向后兼容重导出，导入得到的
@@ -59,4 +60,10 @@ class Chunk(Base):
     chunk_index = Column(Integer, nullable=False)
 
     document = relationship("Document", back_populates="chunks")
+
+
+# Phase 5：领域模型自登记到底座注册表，底座无需反向 import 业务模块。
+for _model in (FavoriteDocument, User, Document, Chunk):
+    register_model(_model.__name__, _model)
+del _model
 

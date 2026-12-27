@@ -302,39 +302,17 @@ def _imported_roots(src: str) -> list[str]:
 
 
 def test_shared_base_has_no_new_reverse_module_dependency():
-    """向量化与配置底座不依赖 modules/*；shared 层仅有历史 ORM 白名单引用。"""
-    for name in ("embedding.py", "config.py"):
-        src = (BACKEND_ROOT / "shared" / name).read_text(encoding="utf-8-sig")
-        hits = [n for n in _imported_roots(src) if n == "modules" or n.startswith("modules.")]
-        assert not hits, f"shared/{name} 出现反向依赖: {hits}"
-
-    assert embedding.get_embedding.__module__ == "shared.embedding"
-    assert embedding.batch_get_embeddings.__module__ == "shared.embedding"
-
-    # 历史遗留的 ORM 模型引用白名单（#54 之前已存在，本轮不扩大）
-    legacy_orm_imports = {
-        "db.py": (
-            "modules.ingest.domain",
-            "modules.manage.domain",
-            "modules.mistake.domain",
-        ),
-        "document_visibility.py": ("modules.ingest.domain.models",),
-        "user_context.py": ("modules.ingest.domain.models",),
-    }
+    """Phase 5：shared 层不再直接 import 任何 modules.*（含函数内延迟导入）。"""
     for py in (BACKEND_ROOT / "shared").glob("*.py"):
         src = py.read_text(encoding="utf-8-sig")
         hits = [
             n for n in _imported_roots(src)
             if n == "modules" or n.startswith("modules.")
         ]
-        if py.name in legacy_orm_imports:
-            allowed = legacy_orm_imports[py.name]
-            assert hits, f"shared/{py.name} 历史 ORM 引用不应被静默移除"
-            assert all(
-                any(n.startswith(prefix) for prefix in allowed) for n in hits
-            ), f"shared/{py.name} 出现白名单外的反向依赖: {hits}"
-        else:
-            assert not hits, f"shared/{py.name} 新增反向依赖: {hits}"
+        assert not hits, f"shared/{py.name} 仍存在反向依赖: {hits}"
+
+    assert embedding.get_embedding.__module__ == "shared.embedding"
+    assert embedding.batch_get_embeddings.__module__ == "shared.embedding"
 
 
 def test_no_second_vendor_embedding_request_in_modules():

@@ -3,7 +3,7 @@ from collections.abc import Callable
 from math import log2
 from typing import Any
 
-from modules.agent.tools.retrieve_tool import retrieve
+from modules.agent.tools.retrieve_tool import RetrievalAdapter, retrieve
 from modules.agent.tools.qa_tool import generate_answer
 from shared.llm import chat_completion
 
@@ -233,7 +233,7 @@ def get_result_count(result: dict) -> int:
 async def agent_chat(
     question: str,
     top_k: int,
-    retrieve_func: Callable[[str, int], dict]
+    retrieve_func: RetrievalAdapter | Callable[[str, int], dict]
 ) -> dict:
     """
     Agent 智能问答入口。
@@ -247,7 +247,8 @@ async def agent_chat(
     -> QA 生成
     -> 资料溯源
 
-    Agent 不直接操作数据库，通过 Tools 调用其他模块。
+    Agent 不直接操作数据库，通过注入的 RetrievalAdapter 契约调用检索能力，
+    不依赖检索实现私有字段或组合根闭包。
     """
 
     steps = []

@@ -2,6 +2,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 
 from .config import DATABASE_URL
+from .model_registry import get_model
 
 # SQLite 需要 check_same_thread=False，允许多线程访问
 connect_args = (
@@ -25,17 +26,15 @@ Base = declarative_base()
 
 
 def init_db():
-    """初始化数据库表，并创建默认测试用户。"""
+    """初始化数据库表，并创建默认测试用户。
 
-    # 导入模型，让 Base 知道有哪些表
-    from modules.ingest.domain import models
-    from modules.manage.domain import models as manage_models
-    # Issue #53：错题模型的唯一正式定义在 mistake.domain.models，
-    # ingest 侧仅保留兼容重导出；此处显式注册以保证建表完整、依赖清晰。
-    from modules.mistake.domain import models as mistake_models
-    from modules.ingest.domain.models import User
+    Phase 5：底座不再导入任何 modules.*.domain.models；领域模型通过
+    shared.model_registry.register_model 自登记，并由 Base.metadata 建表。
+    """
 
     Base.metadata.create_all(bind=engine)
+
+    User = get_model("User")
 
     # 初始化虚拟用户，方便测试社交功能
     db = SessionLocal()

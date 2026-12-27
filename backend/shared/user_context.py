@@ -1,10 +1,11 @@
 ﻿import re
+from typing import Any
 
 from fastapi import Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from shared.db import get_db
-from modules.ingest.domain.models import User
+from shared.model_registry import get_model
 
 # ID 形态约束：以 u_ 开头，后接字母、数字、下划线，长度受限。
 # 后端只校验形态与"数据库中是否存在"；允许名单属于前端职责。
@@ -32,7 +33,7 @@ def get_current_user(
         description="当前模拟用户 ID（模拟用户切换，非真实身份认证）",
     ),
     db: Session = Depends(get_db),
-) -> User:
+) -> Any:
     """
     获取并校验当前模拟用户（Issue #45）。
 
@@ -47,6 +48,7 @@ def get_current_user(
     """
     validate_user_id_format(user_id)
 
+    User = get_model("User")
     user = db.query(User).filter(User.id == user_id).first()
 
     if user is None:

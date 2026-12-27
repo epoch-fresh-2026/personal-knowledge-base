@@ -14,6 +14,7 @@ from sqlalchemy import Column, String, Integer, Text, DateTime, ForeignKey
 from sqlalchemy.orm import relationship
 
 from shared.db import Base
+from shared.model_registry import register_model
 
 
 class Mistake(Base):
@@ -94,3 +95,9 @@ class MistakeReviewRecord(Base):
         "Mistake",
         back_populates="review_records"
     )
+
+
+# Phase 5：领域模型自登记到底座注册表。
+for _model in (Mistake, MistakeReviewRecord):
+    register_model(_model.__name__, _model)
+del _model
