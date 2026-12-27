@@ -1,6 +1,6 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { getCurrentUser } from '../api';
+import { API_BASE_URL, getUserId } from '../api';
 
 type MistakeStatus = 'pending' | 'reviewing' | 'mastered';
 
@@ -16,8 +16,6 @@ interface Mistake {
   last_reviewed_at: string | null;
   created_at: string | null;
 }
-
-const API_BASE = 'http://127.0.0.1:8000/api/v1';
 
 const statusLabels: Record<MistakeStatus, string> = {
   pending: '待复习',
@@ -37,7 +35,7 @@ function MistakeView() {
   const [statusFilter, setStatusFilter] = useState('all');
 
   // 统一从前端模拟用户上下文获取当前操作者（Issue #45）
-  const userId = getCurrentUser().id;
+  const userId = getUserId();
 
   // 获取错题列表
   const loadMistakes = useCallback(async () => {
@@ -51,7 +49,7 @@ function MistakeView() {
       }
 
       const response = await fetch(
-        `${API_BASE}/mistakes?${params.toString()}`
+        `${API_BASE_URL}/mistakes?${params.toString()}`
       );
 
       if (!response.ok) {
@@ -79,7 +77,7 @@ function MistakeView() {
         }
 
         const response = await fetch(
-          `${API_BASE}/mistakes?${params.toString()}`
+          `${API_BASE_URL}/mistakes?${params.toString()}`
         );
 
         if (!response.ok) {
@@ -112,7 +110,7 @@ function MistakeView() {
   ) => {
     try {
       const response = await fetch(
-        `${API_BASE}/mistakes/${encodeURIComponent(mistakeId)}/review?user_id=${encodeURIComponent(userId)}`,
+        `${API_BASE_URL}/mistakes/${encodeURIComponent(mistakeId)}/review?user_id=${encodeURIComponent(userId)}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -138,7 +136,7 @@ function MistakeView() {
   ) => {
     try {
       const response = await fetch(
-        `${API_BASE}/mistakes/${encodeURIComponent(mistakeId)}/status?user_id=${encodeURIComponent(userId)}`,
+        `${API_BASE_URL}/mistakes/${encodeURIComponent(mistakeId)}/status?user_id=${encodeURIComponent(userId)}`,
         {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
@@ -193,7 +191,7 @@ function MistakeView() {
 
     try {
       const response = await fetch(
-        `${API_BASE}/mistakes/${encodeURIComponent(item.id)}?user_id=${encodeURIComponent(userId)}`,
+        `${API_BASE_URL}/mistakes/${encodeURIComponent(item.id)}?user_id=${encodeURIComponent(userId)}`,
         {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -228,7 +226,7 @@ function MistakeView() {
 
     try {
       const response = await fetch(
-        `${API_BASE}/mistakes/${encodeURIComponent(item.id)}?user_id=${encodeURIComponent(userId)}`,
+        `${API_BASE_URL}/mistakes/${encodeURIComponent(item.id)}?user_id=${encodeURIComponent(userId)}`,
         { method: 'DELETE' }
       );
 
@@ -257,7 +255,7 @@ function MistakeView() {
 
     try {
       const response = await fetch(
-        `${API_BASE}/mistakes?user_id=${encodeURIComponent(userId)}`,
+        `${API_BASE_URL}/mistakes?user_id=${encodeURIComponent(userId)}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

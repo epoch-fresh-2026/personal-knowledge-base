@@ -1,6 +1,8 @@
 import axios from 'axios';
 
-const api = axios.create({ baseURL: 'http://localhost:8000/api/v1' });
+export const API_BASE_URL = 'http://localhost:8000/api/v1';
+
+const api = axios.create({ baseURL: API_BASE_URL });
 
 // ==================== 模拟用户上下文（Issue #45）====================
 // 注意：这是模拟用户切换，仅用于个人数据隔离，不是真实身份认证。
@@ -17,6 +19,12 @@ export const MOCK_USERS: Record<string, MockUser> = {
 };
 
 export const DEFAULT_USER: MockUser = MOCK_USERS.u_zhangsan;
+
+/** 按允许名单解析模拟用户，未知值安全回退到默认用户。 */
+export const resolveMockUser = (value: string): MockUser =>
+  Object.prototype.hasOwnProperty.call(MOCK_USERS, value)
+    ? MOCK_USERS[value]
+    : DEFAULT_USER;
 
 /**
  * 统一获取当前模拟用户。
@@ -45,6 +53,84 @@ export const getCurrentUser = (): MockUser => {
   return DEFAULT_USER;
 };
 
+/** 统一获取当前模拟用户的 user_id，供所有请求参数与页面共享。 */
+export const getUserId = (): string => getCurrentUser().id;
+
+/** 统一的 API 错误解析：兼容当前 detail/message 与目标 error.code/error.message。 */
+export interface ApiErrorInfo {
+  code: string | null;
+  message: string;
+}
+
+export const extractApiError = (error: unknown): ApiErrorInfo => {
+  if (typeof error === 'object' && error !== null) {
+    const data = (error as { response?: { data?: unknown } }).response?.data;
+
+    if (typeof data === 'object' && data !== null) {
+      const body = data as Record<string, unknown>;
+      const nested = body.error;
+
+      if (typeof nested === 'object' && nested !== null) {
+        const err = nested as Record<string, unknown>;
+        const code = typeof err.code === 'string' ? err.code : null;
+        const message = typeof err.message === 'string' ? err.message : '';
+        if (message) return { code, message };
+      }
+
+      if (typeof body.detail === 'string' && body.detail) {
+        return { code: null, message: body.detail };
+      }
+
+      if (typeof body.message === 'string' && body.message) {
+        return { code: null, message: body.message };
+      }
+    }
+
+    if (error instanceof Error && error.message) {
+      return { code: null, message: error.message };
+    }
+  }
+
+  return { code: null, message: '请求出错了，请检查后端。' };
+};
+
+/** 检索 / 问答响应契约（与 backend/modules/retrieve、agent 对齐）。 */
+export interface SourceItem {
+  chunk_id: string;
+  document_id: string;
+  content: string;
+}
+
+export interface AgentStep {
+  step: number;
+  action: string;
+  status: string;
+  [key: string]: unknown;
+}
+
+export interface AgentAskResponse {
+  answer: string;
+  sources: SourceItem[];
+  rewritten_query: string;
+  steps: AgentStep[];
+}
+
+export interface SearchResultItem {
+  chunk_id: string;
+  document_id: string;
+  content: string;
+  chunk_index: number;
+  semantic_score: number;
+  keyword_score: number;
+  retrieval_score: number;
+}
+
+export interface SearchResponse {
+  query: string;
+  keywords: string[];
+  results: SearchResultItem[];
+}
+
 export const uploadFile = async (file: File, isPublic: boolean) => {
   const formData = new FormData();
   formData.append('file', file);
@@ -57,7 +143,27 @@ export const ingestUrl = async (url: string, isPublic: boolean) => {
   return (await api.post(`/documents/url?user_id=${user.id}`, { url, is_public: isPublic })).data;
 };
 
-export const askQuestion = async (question: string) => (await api.post('/agent/ask', { question, top_k: 3 }, { params: { user_id: getCurrentUser().id } })).data;
+export const askQuestion = async (
+  question: string,
+  topK: number = 3
+): Promise<AgentAskResponse> =>
+  (
+    await api.post(
+      '/agent/ask',
+      { question, top_k: topK },
+      { params: { user_id: getUserId() } }
+    )
+  ).data;
+
+export const searchKnowledge = async (
+  query: string,
+  topK: number = 5
+): Promise<SearchResponse> =>
+  (
+    await api.get('/search', {
+      params: { q: query, top_k: topK, user_id: getUserId() },
+    })
+  ).data;
 export const getFolders = async () => (await api.get('/folders', { params: { user_id: getCurrentUser().id } })).data;
 export const createFolder = async (name: string) => (await api.post('/folders', { name }, { params: { user_id: getCurrentUser().id } })).data;
 export const getFolderDocs = async (folderId: string) => (await api.get(`/folders/${folderId}/documents`, { params: { user_id: getCurrentUser().id } })).data;

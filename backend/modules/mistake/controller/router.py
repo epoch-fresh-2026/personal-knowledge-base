@@ -27,6 +27,15 @@ from modules.mistake.service.analytics_service import (
 router = APIRouter(prefix="/mistakes", tags=["mistakes"])
 
 
+def _commit(db: Session) -> None:
+    """写事务统一提交边界：提交失败时回滚，避免 Session 停留在失败事务状态。"""
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+
 # ==================== 请求数据模型 ====================
 
 class MistakeCreate(BaseModel):
@@ -75,7 +84,7 @@ def create_mistake(
     )
 
     db.add(mistake)
-    db.commit()
+    _commit(db)
     db.refresh(mistake)
 
     return {
@@ -156,7 +165,7 @@ def update_mistake(
     mistake.error_reason = req.error_reason
     mistake.knowledge_points = req.knowledge_points
 
-    db.commit()
+    _commit(db)
     db.refresh(mistake)
 
     return {
@@ -184,7 +193,7 @@ def delete_mistake(
         return {"message": "未找到错题"}
 
     db.delete(mistake)
-    db.commit()
+    _commit(db)
 
     return {
         "id": mistake_id,
@@ -218,7 +227,7 @@ def update_mistake_status(
 
     mistake.status = req.status
 
-    db.commit()
+    _commit(db)
     db.refresh(mistake)
 
     return {
@@ -272,7 +281,7 @@ def complete_mistake_review(
     db.add(review_record)
 
     # 两项修改在同一个事务中提交
-    db.commit()
+    _commit(db)
     db.refresh(mistake)
 
     return {

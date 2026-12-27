@@ -136,6 +136,7 @@ def merge_results(
 
             if (
                 isinstance(retrieval_score, (int, float))
+                and not isinstance(retrieval_score, bool)
                 and math.isfinite(retrieval_score)
             ):
                 score = max(0.0, min(1.0, retrieval_score))

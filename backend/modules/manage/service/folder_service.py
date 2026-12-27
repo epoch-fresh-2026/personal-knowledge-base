@@ -24,6 +24,15 @@ from modules.manage.service.document_service import (
 )
 
 
+def _commit(db: Session) -> None:
+    """写事务统一提交边界：提交失败时回滚，避免 Session 停留在失败事务状态。"""
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+
 def _serialize_document(db: Session, doc: Document):
     """统一构建文档信息，并附带标签列表。"""
     tags = (
@@ -55,7 +64,7 @@ def _serialize_document(db: Session, doc: Document):
 def create_folder(db: Session, name: str, owner_id: str):
     folder = Folder(id=str(uuid4()), name=name, owner_id=owner_id)
     db.add(folder)
-    db.commit()
+    _commit(db)
     db.refresh(folder)
     return folder
 
@@ -98,7 +107,7 @@ def add_doc_to_folder(db: Session, doc_id: str, folder_id: str, user_id: str):
     if not exists:
         df = DocumentFolder(document_id=doc_id, folder_id=folder_id)
         db.add(df)
-        db.commit()
+        _commit(db)
 
     return {"status": "success"}
 
@@ -129,7 +138,7 @@ def remove_doc_from_folder(db: Session, doc_id: str, folder_id: str, user_id: st
 
     if df:
         db.delete(df)
-        db.commit()
+        _commit(db)
 
     return {"status": "success"}
 
@@ -149,6 +158,8 @@ def get_documents_in_folder(db: Session, folder_id: str, user_id: str):
     if not is_owner and not folder.is_public:
         return {"error": "文件夹不存在或无权访问"}
 
+    # 统一复用 shared 可见性口径（未删除 且 [所有者本人 或 已公开]）：
+    # 所有者可见自身私有文档；非所有者仅可见公开文档；历史跨用户关联也不越权。
     query = (
         db.query(Document)
         .join(
@@ -157,11 +168,9 @@ def get_documents_in_folder(db: Session, folder_id: str, user_id: str):
         )
         .filter(
             DocumentFolder.folder_id == folder_id,
-            Document.is_deleted == False,
+            visible_document_condition(user_id),
         )
     )
-    if not is_owner:
-        query = query.filter(Document.is_public == True)
 
     return [_serialize_document(db, doc) for doc in query.all()]
 
@@ -298,7 +307,7 @@ def toggle_doc_visibility(
 
     if doc:
         doc.is_public = not doc.is_public
-        db.commit()
+        _commit(db)
         db.refresh(doc)
 
         return {
@@ -329,7 +338,7 @@ def toggle_folder_public(
     # Issue #48：文件夹公开状态与文档自身 is_public 是两个独立概念。
     # 开启/取消文件夹公开都只翻转文件夹状态，绝不批量修改文档公开设置。
     folder.is_public = not folder.is_public
-    db.commit()
+    _commit(db)
 
     return {
         "status": "success",
@@ -423,7 +432,7 @@ def toggle_favorite_doc(
 
     if fav:
         db.delete(fav)
-        db.commit()
+        _commit(db)
         return {"status": "removed"}
 
     doc = db.query(Document).filter(Document.id == doc_id).first()
@@ -440,7 +449,7 @@ def toggle_favorite_doc(
             document_id=doc_id,
         )
     )
-    db.commit()
+    _commit(db)
 
     return {"status": "added"}
 
@@ -463,7 +472,7 @@ def toggle_favorite_folder(
 
     if fav:
         db.delete(fav)
-        db.commit()
+        _commit(db)
         return {"status": "removed"}
 
     folder = db.query(Folder).filter(Folder.id == folder_id).first()
@@ -479,7 +488,7 @@ def toggle_favorite_folder(
             folder_id=folder_id,
         )
     )
-    db.commit()
+    _commit(db)
 
     return {"status": "added"}
 
@@ -561,7 +570,7 @@ def rename_folder(
         return {"error": "文件夹名不能为空"}
 
     folder.name = new_name
-    db.commit()
+    _commit(db)
 
     return {
         "status": "success",
@@ -595,6 +604,6 @@ def delete_folder(
     ).delete()
 
     db.delete(folder)
-    db.commit()
+    _commit(db)
 
     return {"status": "success"}

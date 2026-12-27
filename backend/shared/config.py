@@ -46,3 +46,12 @@ EMBEDDING_MODEL = os.getenv(
     "EMBEDDING_MODEL",
     "text-embedding-v3"
 )
+
+# Embedding 请求超时与可控重试（Phase 1 底座收敛）
+EMBEDDING_TIMEOUT = float(os.getenv("EMBEDDING_TIMEOUT", "60.0"))
+EMBEDDING_MAX_ATTEMPTS = max(
+    1, int(os.getenv("EMBEDDING_MAX_ATTEMPTS", "3"))
+)
+EMBEDDING_RETRY_BACKOFF = max(
+    0.0, float(os.getenv("EMBEDDING_RETRY_BACKOFF", "0.2"))
+)

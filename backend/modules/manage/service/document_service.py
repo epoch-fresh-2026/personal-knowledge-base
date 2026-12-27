@@ -36,6 +36,15 @@ __all__ = [
 ]
 
 
+def _commit(db: Session) -> None:
+    """写事务统一提交边界：提交失败时回滚，避免 Session 停留在失败事务状态。"""
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+
 # ==================== 文档归属与元信息 ====================
 
 # 允许通过元信息接口修改的字段（Issue #47 规则 A）：
@@ -376,7 +385,7 @@ def delete_document(db: Session, doc_id: str, user_id: str):
 
     doc.is_deleted = True
     doc.deleted_at = datetime.utcnow()
-    db.commit()
+    _commit(db)
 
     return {"status": "success", "is_deleted": True}
 
@@ -390,7 +399,7 @@ def restore_document(db: Session, doc_id: str, user_id: str):
 
     doc.is_deleted = False
     doc.deleted_at = None
-    db.commit()
+    _commit(db)
 
     return {"status": "success", "is_deleted": False}
 

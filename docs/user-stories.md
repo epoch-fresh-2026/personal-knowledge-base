@@ -9,7 +9,7 @@
 > 第一轮完善将原「故事一：多源知识采集」拆为 A/B（文件 / URL）、原「故事三：检索与智能问答」拆为 A/B（检索 / Agent）；第二轮完善将原「故事二：资料组织与管理」拆为 A/B/C（文档生命周期 / 文件夹 / 标签）；第三轮完善将原「故事四：多用户与知识共享」拆为 A/B/C（公共广场 / 作者主页 / 收藏管理）；第四轮完善将原「故事五：错题管理与复习」拆为 A/B/C/D/E（错题记录管理 / 复习状态与复习记录 / 知识点整理与薄弱点分析 / 个性化复习建议 / 学习数据统计）；其余故事编号不变。
 
 用户为本地演示场景下的模拟身份（张三 / 李四），通过左下角下拉框切换；
-`user_id` 仅用于数据隔离，不是真实身份认证（详见 architecture.md 第 11.2 节）。
+`user_id` 仅用于数据隔离，不是真实身份认证（详见 architecture.md 第 12 节「用户上下文与数据隔离」及第 16 节「当前系统的实现限制」）。
 
 ### 采集与检索的模块边界（以当前 `main` 代码为准）
 
@@ -98,6 +98,8 @@
 
 **用户故事**：作为知识库主人，我希望查看自己的文档、修改标题与公开状态，并能软删除、恢复或彻底删除文档，以便长期维护资料且不留无法追踪的孤儿文件。
 
+**前端可达性说明（以当前 `main` 前端为准）**：上述能力中，当前前端「资料库」页实际提供操作入口的文档操作只有**查看文档、切换公开状态、软删除、移动文档**，以及标签关联、移出文件夹、标签与文件夹管理。**恢复、彻底删除、元数据修改（含重命名）、条件筛选目前只有后端接口，前端尚未开放**——`restoreDoc` / `permanentDeleteDoc` 已在 `api.ts` 封装但无组件调用；元数据修改（`PUT /documents/{doc_id}/meta`）与条件筛选（`GET /documents/filter`）连前端封装都没有；按标签筛选虽已有 `getDocumentsByTag` 封装，但无组件调用。本节仍按后端能力描述完整业务规则与验收条件，**不代表用户可在当前界面完成全部操作**。
+
 **角色 / 目标 / 入口**：角色为文档所有者（张三 / 李四等模拟身份）；目标是整理与清理自己的文档。入口：`GET /documents/filter`、`GET /documents/all`、`GET /documents/uncategorized`、`GET /documents/{doc_id}/content`、`PUT /documents/{doc_id}/meta`、`POST /documents/{doc_id}/toggle-visibility`、`DELETE /documents/{doc_id}`、`POST /documents/{doc_id}/restore`、`DELETE /documents/{doc_id}/permanent`。
 
 **前置条件**：按操作类别区分——
@@ -121,6 +123,7 @@
 - **DB 删除失败**：事务 rollback 并撤销预登记条目，避免后续误删仍属于该文档的文件。
 - **文件清理失败**：**不回滚已提交的数据库**；预登记条目保留，可经 `retry_orphan_file_cleanup(db)` 幂等重试；每次彻底删除前也会自愈历史清单。非法路径（含 `/`、`\`、`..`、子目录）不写入清单、不尝试删除。
 - **崩溃窗口**：pending 条目带 `db` 重试时，文档仍在→撤销意图且不删文件；文档已不在→确认意图后清理；不带 `db` 时保守保留 pending，绝不盲删。清单写入用"临时文件 + fsync + `os.replace`"，`.tmp` 在任何失败路径都被清理。
+- **前端删除确认文案与实际行为不一致（当前用户可见问题）**：`FolderView.tsx::handleDelete` 的确认文案为"警告：确定要彻底删除这个文件吗？物理文件也将被删除！"，但实际调用 `deleteDoc`，后端执行软删除（`document_service.delete_document` 仅置 `is_deleted=True` / `deleted_at`，物理文件、chunks 与关联数据均保留）。文案会误导用户以为不可恢复且文件已删除；而恢复入口当前前端又未开放，用户误删后无法在当前界面自行撤销。本轮只记录，不改前端代码。
 
 **数据变化与持久化**：元数据/公开切换只改 `documents.title`、`documents.is_public`；软删除/恢复只改 `documents.is_deleted`、`deleted_at`；彻底删除物理删除 Document 行与四类关联，并按 `uploads/` 下安全相对文件名清理文件；文件清理状态记入 `uploads/.orphan_cleanup.json`。
 
