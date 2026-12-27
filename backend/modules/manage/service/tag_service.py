@@ -10,6 +10,15 @@ from modules.ingest.domain.models import Document
 from shared.document_visibility import visible_document_condition
 
 
+def _commit(db: Session) -> None:
+    """写事务统一提交边界：提交失败时回滚，避免 Session 停留在失败事务状态。"""
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+
 def _normalize_name(name: str) -> str:
     """标签名称规范化：去首尾空白 + 统一大小写（casefold），用于唯一性比较。"""
     return (name or "").strip().casefold()
@@ -43,7 +52,7 @@ def create_tag(db: Session, name: str, user_id: str):
     )
 
     db.add(tag)
-    db.commit()
+    _commit(db)
     db.refresh(tag)
 
     return tag
@@ -76,7 +85,7 @@ def delete_tag(db: Session, tag_id: str, user_id: str):
         raise ValueError("标签仍有关联文档，请先解除关联后再删除")
 
     db.delete(tag)
-    db.commit()
+    _commit(db)
 
     return {"message": "标签删除成功"}
 
@@ -90,7 +99,7 @@ def pin_tag(db: Session, tag_id: str):
 
     tag.pinned = not tag.pinned
 
-    db.commit()
+    _commit(db)
     db.refresh(tag)
 
     return tag
@@ -128,7 +137,7 @@ def add_tag_to_doc(db: Session, doc_id: str, tag_id: str, user_id: str):
     )
 
     db.add(relation)
-    db.commit()
+    _commit(db)
 
     return {"message": "标签添加成功"}
 
@@ -155,7 +164,7 @@ def remove_tag_from_doc(db: Session, doc_id: str, tag_id: str, user_id: str):
         raise ValueError("文档标签关联不存在")
 
     db.delete(relation)
-    db.commit()
+    _commit(db)
 
     return {"message": "标签移除成功"}
 

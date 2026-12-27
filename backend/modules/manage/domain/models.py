@@ -1,6 +1,7 @@
 from sqlalchemy import Column, String, ForeignKey, Boolean
 from sqlalchemy.orm import relationship # 👈 必须引入这个
 from shared.db import Base
+from shared.model_registry import register_model
 
 class Folder(Base):
     __tablename__ = "folders"
@@ -46,3 +47,9 @@ class DocumentTag(Base):
         ForeignKey("tags.id"),
         primary_key=True
     )
+
+
+# Phase 5：领域模型自登记到底座注册表。
+for _model in (Folder, DocumentFolder, FavoriteFolder, Tag, DocumentTag):
+    register_model(_model.__name__, _model)
+del _model

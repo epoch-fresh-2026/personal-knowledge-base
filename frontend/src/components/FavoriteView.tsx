@@ -6,6 +6,7 @@ import {
   toggleFavFolder,
   getDocContent,
   getSquareFolderDocs,
+  resolveMediaUrl,
 } from '../api';
 
 export default function FavoriteView() {
@@ -244,7 +245,7 @@ export default function FavoriteView() {
 
               {selectedDoc.source_type === 'image' && selectedDoc.source_url && (
                 <img
-                  src={`http://localhost:8000${selectedDoc.source_url}`}
+                  src={resolveMediaUrl(selectedDoc.source_url)}
                   alt={selectedDoc.title}
                   style={{ maxWidth: '100%', borderRadius: '8px' }}
                 />
@@ -252,7 +253,7 @@ export default function FavoriteView() {
 
               {selectedDoc.source_type === 'video' && selectedDoc.source_url && (
                 <video
-                  src={`http://localhost:8000${selectedDoc.source_url}`}
+                  src={resolveMediaUrl(selectedDoc.source_url)}
                   controls
                   style={{ maxWidth: '100%', borderRadius: '8px' }}
                 />

@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 from shared.db import get_db
 from shared.user_context import get_current_user
 from modules.ingest.domain.models import User
-from modules.retrieve.service.search import search
+from modules.retrieve.service.search import search  # 兼容 re-export：既有访问的注入点
+from modules.retrieve.service.adapter import build_retrieve_adapter
 from modules.agent.service.agent_service import agent_chat as run_agent
 
 
@@ -31,21 +32,10 @@ async def agent_chat_endpoint(
 ):
     """
     Agent 智能问答入口。
-    API 层负责提供检索接口，Agent 不直接接触数据库。
+    API 层提供检索域工厂构造的适配器，Agent 不直接接触数据库与检索闭包。
     """
 
-    async def retrieve_adapter(
-        query: str,
-        requested_top_k: int
-    ) -> dict:
-        # Issue #46：所有检索轮次（原始问题/改写/二次检索）共用此适配器，
-        # 统一注入当前用户上下文，确保任一 Agent 步骤都无法绕过访问范围。
-        return await search(
-            db,
-            query,
-            user_id=current_user.id,
-            top_k=requested_top_k
-        )
+    retrieve_adapter = build_retrieve_adapter(db, current_user.id, search_fn=search)
 
     return await run_agent(
         req.question,

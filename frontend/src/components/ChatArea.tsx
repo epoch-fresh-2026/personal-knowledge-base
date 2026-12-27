@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { askQuestion } from '../api';
+import { askQuestion, extractApiError, type SourceItem } from '../api';
 
 export default function ChatArea() {
   const [question, setQuestion] = useState('');
   const [loading, setLoading] = useState(false);
-  const [messages, setMessages] = useState<{ role: 'user' | 'ai'; text: string; sources?: any[] }[]>([]);
+  const [messages, setMessages] = useState<{ role: 'user' | 'ai'; text: string; sources?: SourceItem[] }[]>([]);
 
   const handleAsk = async () => {
     if (!question.trim() || loading) return;
@@ -18,7 +18,10 @@ export default function ChatArea() {
       setMessages((prev) => [...prev, { role: 'ai', text: res.answer, sources: res.sources }]);
     } catch (err) {
       console.error(err);
-      setMessages((prev) => [...prev, { role: 'ai', text: '请求出错了，请检查后端。' }]);
+      setMessages((prev) => [
+        ...prev,
+        { role: 'ai', text: extractApiError(err).message },
+      ]);
     } finally {
       setLoading(false);
     }

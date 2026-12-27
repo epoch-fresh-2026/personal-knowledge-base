@@ -9,7 +9,7 @@ import MistakeView from './components/MistakeView';
 import KnowledgePointView from './components/KnowledgePointView';
 import ReviewRecommendationView from './components/ReviewRecommendationView';
 import LearningAnalyticsView from './components/LearningAnalyticsView';
-import { getCurrentUser, MOCK_USERS } from './api';
+import { getCurrentUser, resolveMockUser } from './api';
 
 type Tab =
   | 'chat'
@@ -29,9 +29,8 @@ function App() {
   const [viewingUserId, setViewingUserId] = useState('');
 
   const handleSwitchUser = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    // 从统一允许名单取目标用户；未知值回退到默认用户（Issue #45）
-    const userId = e.target.value === 'lisi' ? 'u_lisi' : 'u_zhangsan';
-    const user = MOCK_USERS[userId];
+    // 从统一允许名单解析目标用户；未知值回退到默认用户（Issue #45）
+    const user = resolveMockUser(e.target.value);
 
     localStorage.setItem('currentUser', JSON.stringify(user));
     setCurrentUser(user);
@@ -119,11 +118,11 @@ function App() {
 
           <select
             onChange={handleSwitchUser}
-            value={currentUser.id === 'u_zhangsan' ? 'zhangsan' : 'lisi'}
+            value={currentUser.id}
             style={{ width: '100%', padding: '5px' }}
           >
-            <option value="zhangsan">切换为：张三</option>
-            <option value="lisi">切换为：李四</option>
+            <option value="u_zhangsan">切换为：张三</option>
+            <option value="u_lisi">切换为：李四</option>
           </select>
         </div>
       </div>

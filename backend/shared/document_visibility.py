@@ -13,13 +13,17 @@
 - document_service 以 re-export 形式保留同名符号，folder_service / manage router
   以及既有单一定义断言（test_issue54_structure）持有的仍是同一函数对象；
 - retrieve 直接依赖本模块，职责边界更清晰。
+
+Phase 5：本模块不再直接导入 modules.ingest.domain.models.Document，
+改为通过 shared.model_registry.get_model("Document") 解析，切断底座反向依赖。
 """
 
 import re
+from typing import Any
 
 from sqlalchemy import and_, or_
 
-from modules.ingest.domain.models import Document
+from shared.model_registry import get_model
 
 # 与 shared.user_context 保持一致的用户 ID 形态约束，供服务层 fail-closed 校验复用。
 _USER_ID_PATTERN = re.compile(r"^u_[A-Za-z0-9_]{1,64}$")
@@ -50,7 +54,7 @@ def require_user_id(user_id: str | None) -> str:
     return user_id
 
 
-def is_document_visible_to_user(doc: Document | None, user_id: str) -> bool:
+def is_document_visible_to_user(doc: Any | None, user_id: str) -> bool:
     """
     对象级可见性判定：文档未软删除，且满足以下之一：
     - 当前用户是文档所有者；
@@ -75,6 +79,7 @@ def visible_document_condition(user_id: str | None):
     绝不生成无范围条件（旧版 user_id=None 会退化为仅排除软删的全局查询）。
     """
     user_id = require_user_id(user_id)
+    Document = get_model("Document")
     return and_(
         Document.is_deleted == False,
         or_(Document.owner_id == user_id, Document.is_public == True),

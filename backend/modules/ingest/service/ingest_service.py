@@ -31,6 +31,7 @@ from modules.ingest.domain.models import Document, Chunk
 from modules.ingest.repository.document_repo import save_document
 from modules.ingest.service.splitter import split_markdown
 from modules.ingest.service.embedding_service import generate_chunk_embeddings
+from shared.embedding import EmbeddingError
 
 logger = logging.getLogger(__name__)
 
@@ -167,6 +168,8 @@ async def _embed_or_fail(chunks: list[Chunk]) -> None:
     """任一 chunk 的 Embedding 失败 → 整个收录失败（规则 A）。"""
     try:
         await generate_chunk_embeddings(chunks)
+    except EmbeddingError as e:
+        raise IngestError(f"Embedding 生成失败：{e}") from e
     except Exception as e:
         raise IngestError(f"Embedding 生成失败：{e}") from e
 
